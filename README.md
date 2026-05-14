@@ -12,6 +12,48 @@ It syncs only Codex session transcript files:
 It does not sync credentials, SQLite state, logs, caches, plugins, sandbox
 files, generated images, or temporary files.
 
+## One-Command Install
+
+AgentSync can be installed from a source checkout with the bundled installer.
+The script checks Git, Node.js, npm, requires Node.js 20 or newer, then runs
+`npm ci`, `npm run build`, `npm install -g .`, and `agentsync --help`.
+
+macOS or Linux:
+
+```bash
+git clone <AGENTSYNC_SOURCE_REPO_URL> ~/src/agentsync
+cd ~/src/agentsync
+sh scripts/install.sh
+```
+
+Windows PowerShell:
+
+```powershell
+git clone <AGENTSYNC_SOURCE_REPO_URL> C:\work\github\agentsync
+cd C:\work\github\agentsync
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+```
+
+Preview the commands without changing the machine:
+
+```bash
+sh scripts/install.sh --dry-run
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -DryRun
+```
+
+If dependencies are already installed, skip `npm ci`:
+
+```bash
+sh scripts/install.sh --skip-npm-ci
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SkipNpmCi
+```
+
 ## Commands
 
 ```powershell
@@ -26,6 +68,9 @@ agentsync doctor
 ```
 
 The package exposes the `agentsync` binary.
+
+For a full macOS-to-Windows test workflow, see
+[docs/test-manual.zh-CN.md](docs/test-manual.zh-CN.md).
 
 ## State
 

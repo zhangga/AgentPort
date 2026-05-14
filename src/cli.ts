@@ -361,8 +361,22 @@ const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 const modulePath = fileURLToPath(import.meta.url);
 if (invokedPath === modulePath) {
   runCli().catch((error: unknown) => {
+    if (isSuccessfulCommanderExit(error)) {
+      process.exitCode = 0;
+      return;
+    }
+
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`${message}\n`);
     process.exitCode = 1;
   });
+}
+
+function isSuccessfulCommanderExit(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "exitCode" in error &&
+    (error as { exitCode?: unknown }).exitCode === 0
+  );
 }

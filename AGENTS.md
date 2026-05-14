@@ -1,0 +1,145 @@
+# AGENTS.md
+
+## Project Overview
+
+AgentSync is a TypeScript CLI that syncs Codex session transcript files by project through a private Git repository.
+
+The intended sync scope is deliberately narrow:
+
+- Include: `~/.codex/sessions/**/*.jsonl`
+- Exclude: credentials, SQLite state, logs, caches, plugins, sandbox files, generated images, temporary files, attachments, and `archived_sessions`
+
+Do not broaden this scope unless the user explicitly asks for it and the security implications are documented.
+
+## Repository Structure
+
+- `src/cli.ts`: Commander CLI commands and Git integration.
+- `src/core/session-scanner.ts`: Finds Codex session JSONL files and assigns them to a project.
+- `src/core/sync.ts`: Push/pull implementation between Codex home and the sync repository.
+- `src/core/importer.ts`: Import conflict and fast-forward detection.
+- `src/core/manifest.ts`: Project manifest generation.
+- `src/core/config-store.ts`: Local AgentSync config.
+- `src/core/state-store.ts`: Machine-local session ownership state.
+- `test/`: Unit, CLI, packaging, and Git-backed e2e tests.
+- `scripts/install.sh`: POSIX one-command installer for source checkouts.
+- `scripts/install.ps1`: PowerShell one-command installer for source checkouts.
+- `docs/test-manual.zh-CN.md`: Chinese manual for macOS-to-Windows testing.
+
+## Development Commands
+
+Run these from the repository root:
+
+```powershell
+npm ci
+npm test
+npm run typecheck
+npm run build
+node dist\cli.js --help
+```
+
+One-command source install scripts:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+```
+
+```bash
+sh scripts/install.sh
+```
+
+`npm run build` uses `tsconfig.build.json` and must emit `dist/cli.js`, because `package.json` exposes the binary as:
+
+```json
+{
+  "bin": {
+    "agentsync": "dist/cli.js"
+  }
+}
+```
+
+Keep `test/packaging.test.ts` aligned with that package entrypoint.
+
+## Core Behavior
+
+Project registration is local to each machine:
+
+```powershell
+agentsync project add <project-slug> --root <local-project-root>
+```
+
+Different machines may use different project root paths for the same project slug. Session assignment works by:
+
+1. Reading the first JSONL line from each `sessions/**/*.jsonl` file.
+2. Parsing the Codex `session_meta` record.
+3. Matching `payload.cwd` against the configured project roots.
+4. Also including session IDs already recorded in local state for that project.
+
+This local state behavior is important for cross-machine sync: after a session is pulled onto a machine whose project path differs from the original `cwd`, AgentSync still knows that session belongs to the project.
+
+## Git Sync Model
+
+AgentSync config stores a local sync repository path, not a remote URL. The private repository URL belongs in the Git remote configuration of that local sync repository.
+
+Typical setup:
+
+```powershell
+git clone <private-sync-repo-url> <local-sync-repo>
+agentsync init --sync-repo <local-sync-repo> --skip-git
+```
+
+`push` exports project sessions, commits changed sync-repo files, and pushes if a Git remote exists.
+
+`pull` runs `git pull --ff-only` before importing unless `--no-git` is passed.
+
+`sync` runs pull then push. If pull detects session conflicts, it saves state and fails before pushing.
+
+## Conflict Rules
+
+Codex JSONL transcript files are not text-merged.
+
+Import behavior:
+
+- Missing local file: copy remote file.
+- Same hash: skip.
+- Remote starts with local content: copy remote file as a fast-forward.
+- Local starts with remote content: skip because local is ahead.
+- Otherwise: report conflict.
+
+Do not add automatic conflict resolution without tests and explicit user approval.
+
+## Testing Expectations
+
+For code changes, run at least:
+
+```powershell
+npm test
+npm run typecheck
+npm run build
+```
+
+For CLI packaging or build changes, also verify:
+
+```powershell
+node dist\cli.js --help
+```
+
+For sync behavior changes, ensure the Git-backed e2e test still covers pushing from one fake Codex home and pulling into another through a bare remote.
+
+For documentation-only changes, a targeted read-through and `git diff --check` is usually sufficient.
+
+## Documentation Notes
+
+When updating user-facing docs:
+
+- Keep examples explicit for both macOS shell and Windows PowerShell when the workflow is cross-platform.
+- Make clear that `--sync-repo` is a local path.
+- Make clear that the sync repository must be private.
+- Mention current MVP limits if a workflow could be mistaken for full Codex home backup.
+
+## Safety Rules
+
+- Never copy or sync `~/.codex/auth.json`, credentials, logs, caches, or plugin data.
+- Do not commit generated `dist/` output unless the user asks; it is ignored.
+- Do not remove or rewrite user-created sessions during conflict handling.
+- Do not use destructive Git commands such as `reset --hard` or checkout-based reverts unless explicitly requested.
+- Preserve unrelated user changes in the working tree.
