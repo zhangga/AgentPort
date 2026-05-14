@@ -10,7 +10,7 @@ $RepoRoot = Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")
 
 function Show-Usage {
   @"
-Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 [options]
+Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1 [options]
 
 Install AgentSync from this source checkout.
 

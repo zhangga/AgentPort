@@ -5,11 +5,11 @@ import { execa } from "execa";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const installSh = path.join(repoRoot, "scripts", "install.sh");
-const installPs1 = path.join(repoRoot, "scripts", "install.ps1");
+const installSh = path.join(repoRoot, "scripts", "install-local.sh");
+const installPs1 = path.join(repoRoot, "scripts", "install-local.ps1");
 
-describe("install scripts", () => {
-  it("provides one-command installers for POSIX shells and PowerShell", async () => {
+describe("local install scripts", () => {
+  it("provides source-checkout installers for POSIX shells and PowerShell", async () => {
     await expect(access(installSh)).resolves.toBeUndefined();
     await expect(access(installPs1)).resolves.toBeUndefined();
 

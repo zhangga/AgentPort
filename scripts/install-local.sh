@@ -6,7 +6,7 @@ SKIP_NPM_CI=0
 
 usage() {
   cat <<'EOF'
-Usage: sh scripts/install.sh [options]
+Usage: sh scripts/install-local.sh [options]
 
 Install AgentSync from this source checkout.
 

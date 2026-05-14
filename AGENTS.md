@@ -21,8 +21,10 @@ Do not broaden this scope unless the user explicitly asks for it and the securit
 - `src/core/config-store.ts`: Local AgentSync config.
 - `src/core/state-store.ts`: Machine-local session ownership state.
 - `test/`: Unit, CLI, packaging, and Git-backed e2e tests.
-- `scripts/install.sh`: POSIX one-command installer for source checkouts.
-- `scripts/install.ps1`: PowerShell one-command installer for source checkouts.
+- `install.sh`: POSIX remote installer for `curl ... | sh`.
+- `install.ps1`: PowerShell remote installer for `irm ... | iex`.
+- `scripts/install-local.sh`: POSIX installer for source checkouts.
+- `scripts/install-local.ps1`: PowerShell installer for source checkouts.
 - `docs/test-manual.zh-CN.md`: Chinese manual for macOS-to-Windows testing.
 
 ## Development Commands
@@ -37,14 +39,24 @@ npm run build
 node dist\cli.js --help
 ```
 
-One-command source install scripts:
+Remote install scripts:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+irm https://raw.githubusercontent.com/zhangga/agentsync/main/install.ps1 | iex
 ```
 
 ```bash
-sh scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/main/install.sh | sh
+```
+
+Source-checkout install scripts:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1
+```
+
+```bash
+sh scripts/install-local.sh
 ```
 
 `npm run build` uses `tsconfig.build.json` and must emit `dist/cli.js`, because `package.json` exposes the binary as:

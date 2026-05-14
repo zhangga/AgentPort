@@ -21,14 +21,17 @@ AgentSync 只同步：
 
 ## 1. 安装工具
 
-当前项目还没有发布到 npm registry，建议先从源码安装。仓库提供了一键安装脚本：
+当前项目还没有发布到 npm registry，建议通过 GitHub 上的 `install.sh` / `install.ps1` 安装。安装脚本会先 clone 或更新 AgentSync 源码，再调用本地安装 helper 完成全局安装。
 
-- macOS/Linux: `scripts/install.sh`
-- Windows PowerShell: `scripts/install.ps1`
+默认安装源码目录：
+
+- macOS/Linux: `~/.agentsync/source/agentsync`
+- Windows PowerShell: `%LOCALAPPDATA%\AgentSync\source\agentsync`
 
 脚本会检查 Git、Node.js、npm，要求 Node.js 20 或更高版本，然后依次执行：
 
 ```text
+git clone 或 git fetch / checkout / pull
 npm ci
 npm run build
 npm install -g .
@@ -38,41 +41,47 @@ agentsync --help
 ### macOS
 
 ```bash
-git clone <AGENTSYNC_SOURCE_REPO_URL> ~/src/agentsync
-cd ~/src/agentsync
-sh scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/main/install.sh | sh
 agentsync --help
 ```
 
 ### Windows PowerShell
 
 ```powershell
-git clone <AGENTSYNC_SOURCE_REPO_URL> C:\work\github\agentsync
-cd C:\work\github\agentsync
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+irm https://raw.githubusercontent.com/zhangga/agentsync/main/install.ps1 | iex
 agentsync --help
 ```
 
 如果 `agentsync --help` 能显示命令列表，安装完成。
 
+在当前功能分支合并到 `main` 之前，从包含安装脚本的分支下载，并把同一个 ref 传给安装器：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/codex/agentsync-mvp/install.sh | AGENTSYNC_REF=codex/agentsync-mvp sh
+```
+
+```powershell
+$env:AGENTSYNC_REF = "codex/agentsync-mvp"; irm https://raw.githubusercontent.com/zhangga/agentsync/codex/agentsync-mvp/install.ps1 | iex
+```
+
 如果只想预览安装脚本会执行哪些命令：
 
 ```bash
-sh scripts/install.sh --dry-run
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/main/install.sh | sh -s -- --dry-run
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -DryRun
+$env:AGENTSYNC_DRY_RUN = "1"; irm https://raw.githubusercontent.com/zhangga/agentsync/main/install.ps1 | iex
 ```
 
-如果已经安装过依赖，只想重新构建并安装全局命令：
+如果已经有源码 checkout，也可以在源码目录内运行本地安装脚本：
 
 ```bash
-sh scripts/install.sh --skip-npm-ci
+sh scripts/install-local.sh
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SkipNpmCi
+powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1
 ```
 
 ## 2. 准备并配置私有同步仓库

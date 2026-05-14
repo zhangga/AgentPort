@@ -14,44 +14,52 @@ files, generated images, or temporary files.
 
 ## One-Command Install
 
-AgentSync can be installed from a source checkout with the bundled installer.
-The script checks Git, Node.js, npm, requires Node.js 20 or newer, then runs
-`npm ci`, `npm run build`, `npm install -g .`, and `agentsync --help`.
+AgentSync can be installed directly from GitHub with `install.sh` or
+`install.ps1`. The installer checks Git, Node.js, npm, requires Node.js 20 or
+newer, clones or updates the source under a local install directory, then runs `npm ci`,
+`npm run build`, `npm install -g .`, and `agentsync --help`.
 
 macOS or Linux:
 
 ```bash
-git clone <AGENTSYNC_SOURCE_REPO_URL> ~/src/agentsync
-cd ~/src/agentsync
-sh scripts/install.sh
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/main/install.sh | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-git clone <AGENTSYNC_SOURCE_REPO_URL> C:\work\github\agentsync
-cd C:\work\github\agentsync
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+irm https://raw.githubusercontent.com/zhangga/agentsync/main/install.ps1 | iex
 ```
 
-Preview the commands without changing the machine:
+Before this branch is merged to `main`, download the installer from the branch
+that contains it and pass the same ref to the installer:
 
 ```bash
-sh scripts/install.sh --dry-run
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/codex/agentsync-mvp/install.sh | AGENTSYNC_REF=codex/agentsync-mvp sh
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -DryRun
+$env:AGENTSYNC_REF = "codex/agentsync-mvp"; irm https://raw.githubusercontent.com/zhangga/agentsync/codex/agentsync-mvp/install.ps1 | iex
 ```
 
-If dependencies are already installed, skip `npm ci`:
+Preview the install commands without changing the machine:
 
 ```bash
-sh scripts/install.sh --skip-npm-ci
+curl -fsSL https://raw.githubusercontent.com/zhangga/agentsync/main/install.sh | sh -s -- --dry-run
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -SkipNpmCi
+$env:AGENTSYNC_DRY_RUN = "1"; irm https://raw.githubusercontent.com/zhangga/agentsync/main/install.ps1 | iex
+```
+
+If you already have a source checkout, you can also install locally:
+
+```bash
+sh scripts/install-local.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1
 ```
 
 ## Commands
