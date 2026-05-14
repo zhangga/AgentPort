@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +10,9 @@ import {
   addProjectToConfig,
   createDefaultConfig,
   getDefaultConfigPath,
+  getSyncBackend,
+  getSyncRoot,
+  isGitBackend,
   loadConfig,
   saveConfig
 } from "./core/config-store.js";
@@ -35,7 +38,7 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
 
   program
     .name("agentsync")
-    .description("Project-scoped Codex session sync over a private Git repository.")
+    .description("Project-scoped Codex session sync over a folder or Git backend.")
     .showHelpAfterError()
     .exitOverride()
     .configureOutput({
@@ -45,20 +48,26 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
 
   program
     .command("init")
-    .description("Create AgentSync config and sync repository scaffold.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
+    .description("Create agentsync config and sync repository scaffold.")
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
     .option("--sync-repo <path>", "Path to the private session sync repository.")
+    .option("--sync-dir <path>", "Path to a cloud-synced folder backend.")
     .option("--codex-home <path>", "Path to Codex home.", path.join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".codex"))
     .option("--skip-git", "Do not run git init for the sync repository.")
     .action(async (options: InitOptions) => {
+      if (options.syncRepo && options.syncDir) {
+        throw new Error("Pass only one of --sync-repo or --sync-dir");
+      }
+
       const config = createDefaultConfig({
         syncRepo: options.syncRepo,
+        syncDir: options.syncDir,
         codexHome: options.codexHome
       });
 
       await saveConfig(options.config, config);
-      await ensureSyncRepoScaffold(config.syncRepo, options.skipGit === true);
-      stdout.write(`Initialized AgentSync config at ${options.config}\n`);
+      await ensureSyncStorageScaffold(config, options.skipGit === true);
+      stdout.write(`Initialized agentsync config at ${options.config}\n`);
     });
 
   const project = program.command("project").description("Manage project registrations.");
@@ -66,9 +75,9 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .command("add")
     .argument("<slug>", "Project slug.")
     .requiredOption("--root <path>", "Local project root.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
     .action(async (slug: string, options: ProjectAddOptions) => {
-      const config = await loadConfig(options.config);
+      const config = await loadConfigOrGuide(options.config);
       const updated = addProjectToConfig(config, slug, options.root);
       await saveConfig(options.config, updated);
       stdout.write(`Registered project ${slug}\n`);
@@ -78,12 +87,12 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .command("push")
     .description("Export project Codex sessions into the sync repository.")
     .requiredOption("--project <slug>", "Project slug.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
-    .option("--state <path>", "Path to AgentSync local state file.", getDefaultStatePath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
     .option("--machine-id <id>", "Machine identifier written to manifests.", os.hostname())
     .option("--no-git", "Do not commit or push Git changes.")
     .action(async (options: PushOptions) => {
-      const config = await loadConfig(options.config);
+      const config = await loadConfigOrGuide(options.config);
       const state = await loadState(options.state);
       const result = await pushProjectSessions({
         config,
@@ -93,8 +102,8 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
       });
 
       await saveState(options.state, result.state);
-      if (options.git !== false) {
-        await gitCommitAndPush(config.syncRepo, `sync ${options.project} Codex sessions`);
+      if (options.git !== false && isGitBackend(config)) {
+        await gitCommitAndPush(getSyncRoot(config), `sync ${options.project} Codex sessions`);
       }
       stdout.write(`Pushed project ${options.project}: exported=${result.exported.length}\n`);
     });
@@ -103,13 +112,13 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .command("pull")
     .description("Import project Codex sessions from the sync repository.")
     .requiredOption("--project <slug>", "Project slug.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
-    .option("--state <path>", "Path to AgentSync local state file.", getDefaultStatePath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
     .option("--no-git", "Do not run git pull before importing.")
     .action(async (options: PullOptions) => {
-      const config = await loadConfig(options.config);
-      if (options.git !== false) {
-        await execa("git", ["pull", "--ff-only"], { cwd: config.syncRepo });
+      const config = await loadConfigOrGuide(options.config);
+      if (options.git !== false && isGitBackend(config)) {
+        await execa("git", ["pull", "--ff-only"], { cwd: getSyncRoot(config) });
       }
 
       const state = await loadState(options.state);
@@ -129,10 +138,10 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .command("status")
     .description("Show project local and remote session counts.")
     .requiredOption("--project <slug>", "Project slug.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
-    .option("--state <path>", "Path to AgentSync local state file.", getDefaultStatePath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
     .action(async (options: StatusOptions) => {
-      const config = await loadConfig(options.config);
+      const config = await loadConfigOrGuide(options.config);
       const project = config.projects[options.project];
       if (!project) {
         throw new Error(`Unknown project: ${options.project}`);
@@ -145,7 +154,7 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
         roots: project.roots,
         knownSessionIds: getKnownSessionIds(state, options.project)
       });
-      const manifestPath = path.join(getProjectDir(config.syncRepo, options.project), "manifest.json");
+      const manifestPath = path.join(getProjectDir(getSyncRoot(config), options.project), "manifest.json");
       const remoteSessions = (await exists(manifestPath))
         ? (JSON.parse(await readFile(manifestPath, "utf8")) as { sessions?: unknown[] }).sessions?.length ?? 0
         : 0;
@@ -159,14 +168,14 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .command("sync")
     .description("Pull then push project Codex sessions.")
     .requiredOption("--project <slug>", "Project slug.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
-    .option("--state <path>", "Path to AgentSync local state file.", getDefaultStatePath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
     .option("--machine-id <id>", "Machine identifier written to manifests.", os.hostname())
     .option("--no-git", "Do not run Git pull/commit/push.")
     .action(async (options: PushOptions & PullOptions) => {
-      const config = await loadConfig(options.config);
-      if (options.git !== false) {
-        await execa("git", ["pull", "--ff-only"], { cwd: config.syncRepo });
+      const config = await loadConfigOrGuide(options.config);
+      if (options.git !== false && isGitBackend(config)) {
+        await execa("git", ["pull", "--ff-only"], { cwd: getSyncRoot(config) });
       }
 
       let state = await loadState(options.state);
@@ -189,8 +198,8 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
       });
       await saveState(options.state, pushed.state);
 
-      if (options.git !== false) {
-        await gitCommitAndPush(config.syncRepo, `sync ${options.project} Codex sessions`);
+      if (options.git !== false && isGitBackend(config)) {
+        await gitCommitAndPush(getSyncRoot(config), `sync ${options.project} Codex sessions`);
       }
 
       stdout.write(
@@ -203,16 +212,16 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     .description("Resume a project Codex session by id using the local project root.")
     .requiredOption("--project <slug>", "Project slug.")
     .option("--session <id>", "Session id to resume.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
     .option("--dry-run", "Print the Codex command without executing it.")
     .action(async (options: ResumeOptions) => {
-      const config = await loadConfig(options.config);
+      const config = await loadConfigOrGuide(options.config);
       const project = config.projects[options.project];
       if (!project) {
         throw new Error(`Unknown project: ${options.project}`);
       }
 
-      const manifest = await readManifestForProject(config.syncRepo, options.project);
+      const manifest = await readManifestForProject(getSyncRoot(config), options.project);
       const session =
         options.session !== undefined
           ? manifest.sessions.find((entry) => entry.id === options.session)
@@ -244,19 +253,27 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
 
   program
     .command("doctor")
-    .description("Check AgentSync config, state, and local paths.")
-    .option("--config <path>", "Path to AgentSync config file.", getDefaultConfigPath())
-    .option("--state <path>", "Path to AgentSync local state file.", getDefaultStatePath())
+    .description("Check agentsync config, state, and local paths.")
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
     .action(async (options: DoctorOptions) => {
-      const config = await loadConfig(options.config);
+      const config = await loadConfigOrGuide(options.config);
       const state = await loadState(options.state);
-      const syncRepoStatus = (await exists(config.syncRepo)) ? "ok" : "missing";
+      const backend = getSyncBackend(config);
+      const syncStatus = (await exists(backend.path)) ? "ok" : "missing";
+      const syncStatusLabel = backend.type === "git" ? "syncRepo" : "syncDir";
       const codexHomeStatus = (await exists(config.codexHome)) ? "ok" : "missing";
 
       stdout.write(
-        `config=ok state=ok syncRepo=${syncRepoStatus} codexHome=${codexHomeStatus} projects=${Object.keys(config.projects).length} trackedSessions=${Object.keys(state.sessions).length}\n`
+        `config=ok state=ok backend=${backend.type} ${syncStatusLabel}=${syncStatus} codexHome=${codexHomeStatus} projects=${Object.keys(config.projects).length} trackedSessions=${Object.keys(state.sessions).length}\n`
       );
     });
+
+  if (args.length === 0) {
+    stdout.write(program.helpInformation());
+    stdout.write(`\n${buildQuickStartGuide()}\n`);
+    return;
+  }
 
   await program.parseAsync(args, { from: "user" });
 }
@@ -264,6 +281,7 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
 interface InitOptions {
   config: string;
   syncRepo?: string;
+  syncDir?: string;
   codexHome?: string;
   skipGit?: boolean;
 }
@@ -306,12 +324,54 @@ interface DoctorOptions {
   state: string;
 }
 
-async function ensureSyncRepoScaffold(syncRepo: string, skipGit: boolean): Promise<void> {
-  await mkdir(syncRepo, { recursive: true });
-  await writeFile(path.join(syncRepo, ".gitattributes"), GIT_ATTRIBUTES);
+async function loadConfigOrGuide(configPath: string) {
+  if (!(await exists(configPath))) {
+    throw new Error(buildMissingConfigGuide(configPath));
+  }
+
+  return loadConfig(configPath);
+}
+
+function buildQuickStartGuide(): string {
+  return [
+    "Quick start:",
+    "",
+    "1. Choose a sync backend:",
+    "",
+    "   Cloud-synced folder:",
+    "   agentsync init --sync-dir <local-cloud-folder>",
+    "",
+    "   Private Git repository:",
+    "   git clone <private-sync-repo-url> <local-sync-repo>",
+    "   agentsync init --sync-repo <local-sync-repo>",
+    "",
+    "2. Register this project:",
+    "   agentsync project add <project-slug> --root <project-root>"
+  ].join("\n");
+}
+
+function buildMissingConfigGuide(configPath: string): string {
+  return [
+    "agentsync is not configured yet.",
+    "",
+    `Expected config: ${configPath}`,
+    "",
+    buildQuickStartGuide()
+  ].join("\n");
+}
+
+async function ensureSyncStorageScaffold(config: Awaited<ReturnType<typeof loadConfig>>, skipGit: boolean): Promise<void> {
+  const backend = getSyncBackend(config);
+  await mkdir(backend.path, { recursive: true });
+
+  if (backend.type === "folder") {
+    return;
+  }
+
+  await writeFile(path.join(backend.path, ".gitattributes"), GIT_ATTRIBUTES);
 
   if (!skipGit) {
-    await execa("git", ["init"], { cwd: syncRepo });
+    await execa("git", ["init"], { cwd: backend.path });
   }
 }
 
@@ -357,9 +417,9 @@ async function exists(filePath: string): Promise<boolean> {
   }
 }
 
-const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
-const modulePath = fileURLToPath(import.meta.url);
-if (invokedPath === modulePath) {
+const invokedPath = process.argv[1] ? resolveExecutablePath(process.argv[1]) : "";
+const modulePath = resolveExecutablePath(fileURLToPath(import.meta.url));
+if (sameExecutablePath(invokedPath, modulePath)) {
   runCli().catch((error: unknown) => {
     if (isSuccessfulCommanderExit(error)) {
       process.exitCode = 0;
@@ -370,6 +430,23 @@ if (invokedPath === modulePath) {
     process.stderr.write(`${message}\n`);
     process.exitCode = 1;
   });
+}
+
+function resolveExecutablePath(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function sameExecutablePath(left: string, right: string): boolean {
+  const normalizedLeft = path.normalize(left);
+  const normalizedRight = path.normalize(right);
+  return process.platform === "win32"
+    ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
+    : normalizedLeft === normalizedRight;
 }
 
 function isSuccessfulCommanderExit(error: unknown): boolean {

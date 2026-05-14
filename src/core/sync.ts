@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { access, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentSyncConfig } from "./config-store.js";
+import { getSyncRoot, type AppConfig } from "./config-store.js";
 import { mergeSessionIndexLines } from "./index-merger.js";
 import { planSessionImport } from "./importer.js";
 import {
@@ -14,12 +14,12 @@ import { scanProjectSessions } from "./session-scanner.js";
 import {
   getKnownSessionIds,
   recordSessionOwnership,
-  type AgentSyncState
+  type AppState
 } from "./state-store.js";
 
 export interface PushProjectSessionsOptions {
-  config: AgentSyncConfig;
-  state: AgentSyncState;
+  config: AppConfig;
+  state: AppState;
   projectSlug: string;
   machineId: string;
   now?: Date;
@@ -27,18 +27,18 @@ export interface PushProjectSessionsOptions {
 
 export interface PushProjectSessionsResult {
   manifest: ProjectManifest;
-  state: AgentSyncState;
+  state: AppState;
   exported: string[];
 }
 
 export interface PullProjectSessionsOptions {
-  config: AgentSyncConfig;
-  state: AgentSyncState;
+  config: AppConfig;
+  state: AppState;
   projectSlug: string;
 }
 
 export interface PullProjectSessionsResult {
-  state: AgentSyncState;
+  state: AppState;
   imported: string[];
   skipped: string[];
   conflicts: string[];
@@ -52,7 +52,7 @@ export async function pushProjectSessions(
     throw new Error(`Unknown project: ${options.projectSlug}`);
   }
 
-  const projectDir = getProjectDir(options.config.syncRepo, options.projectSlug);
+  const projectDir = getProjectDir(getSyncRoot(options.config), options.projectSlug);
   const sessions = await scanProjectSessions({
     codexHome: options.config.codexHome,
     projectSlug: options.projectSlug,
@@ -111,7 +111,7 @@ export async function pullProjectSessions(
     throw new Error(`Unknown project: ${options.projectSlug}`);
   }
 
-  const projectDir = getProjectDir(options.config.syncRepo, options.projectSlug);
+  const projectDir = getProjectDir(getSyncRoot(options.config), options.projectSlug);
   const manifest = await readProjectManifest(projectDir);
   const imported: string[] = [];
   const skipped: string[] = [];

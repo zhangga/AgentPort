@@ -16,7 +16,7 @@ Usage:
   irm <install-url> | iex
   powershell -ExecutionPolicy Bypass -File .\install.ps1 [options]
 
-Download or update AgentSync source, then install it globally.
+Download or update agentsync source, then install it globally.
 Calls scripts/install-local.ps1 after the source checkout is ready.
 
 Options:
@@ -84,7 +84,7 @@ if (-not $InstallDir) {
 }
 if (-not $InstallDir) {
   $installRoot = if ($env:LOCALAPPDATA) {
-    Join-Path $env:LOCALAPPDATA "AgentSync"
+    Join-Path $env:LOCALAPPDATA "agentsync"
   } else {
     Join-Path $HOME ".agentsync"
   }
@@ -112,7 +112,7 @@ if ($DryRun) {
   Write-Host "+ npm run build"
   Write-Host "+ npm install -g ."
   Write-Host "+ agentsync --help"
-  Write-Host "AgentSync install dry run complete."
+  Write-Host "agentsync install dry run complete."
   exit 0
 }
 

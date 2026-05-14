@@ -34,6 +34,32 @@ function captureOutput(): { stream: Writable; output: () => string } {
 }
 
 describe("agentsync CLI", () => {
+  it("prints quick start guidance when run without a command", async () => {
+    const out = captureOutput();
+
+    await runCli([], { stdout: out.stream });
+
+    expect(out.output()).toContain("Quick start");
+    expect(out.output()).toContain("agentsync init --sync-dir <local-cloud-folder>");
+    expect(out.output()).toContain("agentsync init --sync-repo <local-sync-repo>");
+    expect(out.output()).toContain("agentsync project add <project-slug> --root <project-root>");
+  });
+
+  it("guides first-time users when config is missing", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-missing-config-"));
+    const configPath = path.join(root, ".agentsync", "config.json");
+
+    await expect(
+      runCli(["status", "--project", "agentsync", "--config", configPath])
+    ).rejects.toThrow(/agentsync is not configured yet/);
+    await expect(
+      runCli(["status", "--project", "agentsync", "--config", configPath])
+    ).rejects.toThrow(/agentsync init --sync-repo <local-sync-repo>/);
+    await expect(
+      runCli(["status", "--project", "agentsync", "--config", configPath])
+    ).rejects.toThrow(/agentsync init --sync-dir <local-cloud-folder>/);
+  });
+
   it("initializes config and sync repo scaffold", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-"));
     const configPath = path.join(root, ".agentsync", "config.json");
@@ -63,7 +89,7 @@ describe("agentsync CLI", () => {
     await expect(readFile(path.join(syncRepo, ".gitattributes"), "utf8")).resolves.toContain(
       "projects/*/sessions/**/*.jsonl -text merge=binary"
     );
-    expect(out.output()).toContain("Initialized AgentSync config");
+    expect(out.output()).toContain("Initialized agentsync config");
     expect(out.output()).not.toContain(["Agent", "Port"].join(""));
   });
 
@@ -211,5 +237,81 @@ describe("agentsync CLI", () => {
     });
     expect(doctorOut.output()).toContain("config=ok");
     expect(doctorOut.output()).toContain("projects=1");
+  });
+
+  it("syncs project sessions through a folder backend without git", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-folder-"));
+    const syncDir = path.join(root, "cloud-folder");
+    const sourceHome = path.join(root, "source-codex");
+    const targetHome = path.join(root, "target-codex");
+    const sourceConfig = path.join(root, "source-config.json");
+    const targetConfig = path.join(root, "target-config.json");
+    const sourceState = path.join(root, "source-state.json");
+    const targetState = path.join(root, "target-state.json");
+    const sessionPath = path.join(sourceHome, "sessions", "2026", "05", "14", "folder.jsonl");
+    await mkdir(path.dirname(sessionPath), { recursive: true });
+    await writeFile(sessionPath, `${sessionLine("session-folder", "C:\\work\\github\\agentsync")}\n`);
+
+    await runCli([
+      "init",
+      "--config",
+      sourceConfig,
+      "--sync-dir",
+      syncDir,
+      "--codex-home",
+      sourceHome
+    ]);
+    await runCli([
+      "project",
+      "add",
+      "agentsync",
+      "--root",
+      "C:\\work\\github\\agentsync",
+      "--config",
+      sourceConfig
+    ]);
+    await runCli([
+      "push",
+      "--project",
+      "agentsync",
+      "--config",
+      sourceConfig,
+      "--state",
+      sourceState,
+      "--machine-id",
+      "source"
+    ]);
+
+    await runCli([
+      "init",
+      "--config",
+      targetConfig,
+      "--sync-dir",
+      syncDir,
+      "--codex-home",
+      targetHome
+    ]);
+    await runCli([
+      "project",
+      "add",
+      "agentsync",
+      "--root",
+      "/Users/admin/src/agentsync",
+      "--config",
+      targetConfig
+    ]);
+    await runCli([
+      "pull",
+      "--project",
+      "agentsync",
+      "--config",
+      targetConfig,
+      "--state",
+      targetState
+    ]);
+
+    await expect(
+      readFile(path.join(targetHome, "sessions", "2026", "05", "14", "folder.jsonl"), "utf8")
+    ).resolves.toContain("session-folder");
   });
 });

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-AgentSync is a TypeScript CLI that syncs Codex session transcript files by project through a private Git repository.
+agentsync is a TypeScript CLI that syncs Codex session transcript files by project through a folder or Git backend.
 
 The intended sync scope is deliberately narrow:
 
@@ -15,10 +15,10 @@ Do not broaden this scope unless the user explicitly asks for it and the securit
 
 - `src/cli.ts`: Commander CLI commands and Git integration.
 - `src/core/session-scanner.ts`: Finds Codex session JSONL files and assigns them to a project.
-- `src/core/sync.ts`: Push/pull implementation between Codex home and the sync repository.
+- `src/core/sync.ts`: Push/pull implementation between Codex home and the configured sync backend.
 - `src/core/importer.ts`: Import conflict and fast-forward detection.
 - `src/core/manifest.ts`: Project manifest generation.
-- `src/core/config-store.ts`: Local AgentSync config.
+- `src/core/config-store.ts`: Local agentsync config.
 - `src/core/state-store.ts`: Machine-local session ownership state.
 - `test/`: Unit, CLI, packaging, and Git-backed e2e tests.
 - `install.sh`: POSIX remote installer for `curl ... | sh`.
@@ -86,13 +86,26 @@ Different machines may use different project root paths for the same project slu
 3. Matching `payload.cwd` against the configured project roots.
 4. Also including session IDs already recorded in local state for that project.
 
-This local state behavior is important for cross-machine sync: after a session is pulled onto a machine whose project path differs from the original `cwd`, AgentSync still knows that session belongs to the project.
+This local state behavior is important for cross-machine sync: after a session is pulled onto a machine whose project path differs from the original `cwd`, agentsync still knows that session belongs to the project.
 
-## Git Sync Model
+## Sync Backend Model
 
-AgentSync config stores a local sync repository path, not a remote URL. The private repository URL belongs in the Git remote configuration of that local sync repository.
+agentsync supports two sync backends:
+
+- `folder`: a plain local directory, usually inside iCloud Drive, Dropbox, OneDrive, Syncthing, a NAS sync folder, or similar user-managed file sync.
+- `git`: a local clone of a private Git repository.
+
+Prefer `folder` for user-facing examples unless Git history or remote hosting is specifically relevant.
+
+For Git, agentsync config stores a local sync repository path, not a remote URL. The private repository URL belongs in the Git remote configuration of that local sync repository.
 
 Typical setup:
+
+```powershell
+agentsync init --sync-dir <local-cloud-folder>
+```
+
+or:
 
 ```powershell
 git clone <private-sync-repo-url> <local-sync-repo>
@@ -104,6 +117,8 @@ agentsync init --sync-repo <local-sync-repo> --skip-git
 `pull` runs `git pull --ff-only` before importing unless `--no-git` is passed.
 
 `sync` runs pull then push. If pull detects session conflicts, it saves state and fails before pushing.
+
+Folder backend push/pull never runs Git. It reads and writes the same `projects/<project-slug>/` layout under the configured folder.
 
 ## Conflict Rules
 
@@ -144,8 +159,9 @@ For documentation-only changes, a targeted read-through and `git diff --check` i
 When updating user-facing docs:
 
 - Keep examples explicit for both macOS shell and Windows PowerShell when the workflow is cross-platform.
-- Make clear that `--sync-repo` is a local path.
-- Make clear that the sync repository must be private.
+- Prefer `--sync-dir` for simple first-time setup examples.
+- Make clear that `--sync-repo` is a local path when documenting Git backend.
+- Make clear that the Git sync repository must be private.
 - Mention current MVP limits if a workflow could be mistaken for full Codex home backup.
 
 ## Safety Rules

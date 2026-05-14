@@ -1,7 +1,7 @@
 {
   "name": "agentsync",
   "version": "0.1.0",
-  "description": "Project-scoped Codex session sync over a private Git repository.",
+  "description": "Project-scoped Codex session sync over a folder or Git backend.",
   "type": "module",
   "bin": {
     "agentsync": "dist/cli.js"

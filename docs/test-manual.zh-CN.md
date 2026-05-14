@@ -1,6 +1,6 @@
-# AgentSync 测试手册
+# agentsync 测试手册
 
-本文用于验证 AgentSync 是否能在不同机器之间，按项目同步 Codex session transcript，并在目标机器恢复 session。
+本文用于验证 agentsync 是否能在不同机器之间，按项目同步 Codex session transcript，并在目标机器恢复 session。
 
 ## 0. 前提
 
@@ -11,7 +11,7 @@
 - 已安装并登录 Codex CLI，且 `codex --help` 可以正常运行。
 - 可以访问同一个私有 Git 仓库。这个仓库只用于保存 Codex session transcript，建议保持 private。
 
-AgentSync 只同步：
+agentsync 只同步：
 
 ```text
 ~/.codex/sessions/**/*.jsonl
@@ -21,12 +21,12 @@ AgentSync 只同步：
 
 ## 1. 安装工具
 
-当前项目还没有发布到 npm registry，建议通过 GitHub 上的 `install.sh` / `install.ps1` 安装。安装脚本会先 clone 或更新 AgentSync 源码，再调用本地安装 helper 完成全局安装。
+当前项目还没有发布到 npm registry，建议通过 GitHub 上的 `install.sh` / `install.ps1` 安装。安装脚本会先 clone 或更新 agentsync 源码，再调用本地安装 helper 完成全局安装。
 
 默认安装源码目录：
 
 - macOS/Linux: `~/.agentsync/source/agentsync`
-- Windows PowerShell: `%LOCALAPPDATA%\AgentSync\source\agentsync`
+- Windows PowerShell: `%LOCALAPPDATA%\agentsync\source\agentsync`
 
 脚本会检查 Git、Node.js、npm，要求 Node.js 20 或更高版本，然后依次执行：
 
@@ -84,22 +84,68 @@ sh scripts/install-local.sh
 powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1
 ```
 
+安装完成后，第一次直接运行：
+
+```bash
+agentsync
+```
+
+如果还没有配置同步仓库，`agentsync status`、`agentsync push`、`agentsync pull` 等命令会提示先完成以下步骤，而不是显示底层文件不存在错误：
+
+```text
+agentsync init --sync-dir <local-cloud-folder>
+agentsync project add <project-slug> --root <project-root>
+```
+
+也可以使用私有 Git 仓库：
+
+```text
+git clone <private-sync-repo-url> <local-sync-repo>
+agentsync init --sync-repo <local-sync-repo>
+agentsync project add <project-slug> --root <project-root>
+```
+
 ## 2. 准备并配置私有同步仓库
 
-AgentSync 配置里保存的是本地 sync repo 路径。私有仓库地址由这个本地目录里的 Git remote 管理。
+agentsync 配置里保存的是本地 sync repo 路径。私有仓库地址由这个本地目录里的 Git remote 管理。
 
-推荐做法是在每台机器上 clone 同一个私有仓库，然后把 clone 后的目录传给 `agentsync init --sync-repo`。
+推荐做法是先使用 `--sync-dir` 指向一个云盘同步目录；需要 Git 历史时，再在每台机器上 clone 同一个私有仓库，并把 clone 后的目录传给 `agentsync init --sync-repo`。
 
 下文用这些占位值：
 
 ```text
 <SYNC_REPO_URL>       私有同步仓库地址，例如 git@github.com:you/codex-sessions.git
+<SYNC_DIR>            云盘同步目录，例如 ~/Dropbox/agentsync 或 C:\Users\alice\OneDrive\agentsync
 <PROJECT_SLUG>        项目标识，例如 agentsync
 <MAC_PROJECT_ROOT>    macOS 上的项目路径，例如 /Users/alice/work/agentsync
 <WIN_PROJECT_ROOT>    Windows 上的项目路径，例如 C:\work\github\agentsync
 ```
 
-### macOS 配置
+### macOS 配置 folder 后端
+
+```bash
+agentsync init \
+  --sync-dir "<SYNC_DIR>" \
+  --codex-home "$HOME/.codex" \
+  --skip-git
+agentsync project add <PROJECT_SLUG> --root "<MAC_PROJECT_ROOT>"
+agentsync doctor
+```
+
+### Windows 配置 folder 后端
+
+```powershell
+agentsync init `
+  --sync-dir "<SYNC_DIR>" `
+  --codex-home "$env:USERPROFILE\.codex" `
+  --skip-git
+agentsync project add <PROJECT_SLUG> --root "<WIN_PROJECT_ROOT>"
+agentsync doctor
+```
+
+folder 后端会显示 `backend=folder syncDir=ok`。普通用户建议优先使用 folder 后端。
+
+### macOS 配置 Git 后端
 
 ```bash
 git clone <SYNC_REPO_URL> ~/agentsync-sync
@@ -111,7 +157,7 @@ agentsync project add <PROJECT_SLUG> --root "<MAC_PROJECT_ROOT>"
 agentsync doctor
 ```
 
-### Windows 配置
+### Windows 配置 Git 后端
 
 ```powershell
 git clone <SYNC_REPO_URL> "$env:USERPROFILE\agentsync-sync"
@@ -129,7 +175,7 @@ agentsync doctor
 config=ok state=ok syncRepo=ok codexHome=ok projects=1 trackedSessions=0
 ```
 
-如果你没有先 clone，而是让 AgentSync 创建本地 sync repo，也可以手动设置 remote：
+如果你没有先 clone，而是让 agentsync 创建本地 sync repo，也可以手动设置 remote：
 
 ```bash
 agentsync init --sync-repo "$HOME/agentsync-sync"
@@ -148,7 +194,7 @@ git -C "$HOME/agentsync-sync" push -u origin HEAD
 
 ### 3.1 确认项目已有 Codex session
 
-AgentSync 通过 session 文件第一行里的 `session_meta.payload.cwd` 判断 session 属于哪个项目。因此你需要先在项目目录里使用过 Codex。
+agentsync 通过 session 文件第一行里的 `session_meta.payload.cwd` 判断 session 属于哪个项目。因此你需要先在项目目录里使用过 Codex。
 
 ```bash
 cd "<MAC_PROJECT_ROOT>"
@@ -222,7 +268,7 @@ Pulled project <PROJECT_SLUG>: imported=1 skipped=0 conflicts=0
 agentsync status --project <PROJECT_SLUG>
 ```
 
-此时 `remoteSessions` 应该大于 0，`localSessions` 通常也会大于 0。AgentSync 会把 session 文件复制到：
+此时 `remoteSessions` 应该大于 0，`localSessions` 通常也会大于 0。agentsync 会把 session 文件复制到：
 
 ```text
 %USERPROFILE%\.codex\sessions\
@@ -262,7 +308,7 @@ agentsync resume --project <PROJECT_SLUG>
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 ```
 
-AgentSync 会执行类似下面的 Codex 命令：
+agentsync 会执行类似下面的 Codex 命令：
 
 ```text
 codex resume --cd <WIN_PROJECT_ROOT> <SESSION_ID>
@@ -298,7 +344,7 @@ agentsync sync --project <PROJECT_SLUG> --machine-id $env:COMPUTERNAME
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 ```
 
-`sync` 会先 `git pull --ff-only`，再导入远端 session，然后导出并提交本机 session。日常多机使用时可以优先用 `sync`；首次按方向测试时建议明确使用 `push` 和 `pull`。
+Git 后端的 `sync` 会先 `git pull --ff-only`，再导入远端 session，然后导出并提交本机 session。folder 后端不会运行 Git，只读写配置的同步目录。日常多机使用时可以优先用 `sync`；首次按方向测试时建议明确使用 `push` 和 `pull`。
 
 ## 6. 常见问题
 
@@ -327,7 +373,7 @@ git -C <LOCAL_SYNC_REPO_PATH> pull --ff-only
 
 ### `conflicts=1`
 
-说明本地和远端同一个 JSONL session 文件都发生了不同修改。AgentSync 不会自动文本合并 Codex transcript。
+说明本地和远端同一个 JSONL session 文件都发生了不同修改。agentsync 不会自动文本合并 Codex transcript。
 
 建议先备份本地文件，再人工决定保留本地还是远端版本。
 

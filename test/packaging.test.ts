@@ -1,4 +1,5 @@
-import { access, readFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execa } from "execa";
@@ -27,6 +28,21 @@ describe("package build", () => {
     const help = await execa(process.execPath, [path.join(repoRoot, binPath ?? ""), "--help"], {
       cwd: repoRoot
     });
+    expect(help.stdout).toContain("Project-scoped Codex session sync");
+  });
+
+  it("runs the binary when invoked through a linked package directory", async () => {
+    await execa("npm", ["run", "build"], { cwd: repoRoot });
+
+    const linkRoot = await mkdtemp(path.join(tmpdir(), "agentsync-linked-package-"));
+    const linkedPackage = path.join(linkRoot, "agentsync");
+    await symlink(repoRoot, linkedPackage, process.platform === "win32" ? "junction" : "dir");
+
+    const help = await execa(
+      process.execPath,
+      [path.join(linkedPackage, "dist", "cli.js"), "--help"],
+      { cwd: repoRoot }
+    );
     expect(help.stdout).toContain("Project-scoped Codex session sync");
   });
 });

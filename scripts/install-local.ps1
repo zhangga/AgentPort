@@ -12,7 +12,7 @@ function Show-Usage {
   @"
 Usage: powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1 [options]
 
-Install AgentSync from this source checkout.
+Install agentsync from this source checkout.
 
 Options:
   -DryRun       Print the commands without running them.
@@ -76,7 +76,7 @@ Invoke-InstallStep "npm install -g ." { npm install -g . }
 Invoke-InstallStep "agentsync --help" { agentsync --help }
 
 if ($DryRun) {
-  Write-Host "AgentSync installation dry run complete."
+  Write-Host "agentsync installation dry run complete."
 } else {
-  Write-Host "AgentSync installation complete."
+  Write-Host "agentsync installation complete."
 }

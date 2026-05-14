@@ -11,12 +11,12 @@ export const sessionOwnershipSchema = z.object({
   updatedAt: z.string().optional()
 });
 
-export const agentSyncStateSchema = z.object({
+export const stateSchema = z.object({
   schemaVersion: z.literal(1),
   sessions: z.record(z.string().min(1), sessionOwnershipSchema)
 });
 
-export type AgentSyncState = z.infer<typeof agentSyncStateSchema>;
+export type AppState = z.infer<typeof stateSchema>;
 
 export interface RecordSessionOwnershipInput {
   projectSlug: string;
@@ -30,32 +30,32 @@ export function getDefaultStatePath(userHome = os.homedir()): string {
   return path.join(userHome, ".agentsync", "state.json");
 }
 
-export function createEmptyState(): AgentSyncState {
+export function createEmptyState(): AppState {
   return {
     schemaVersion: 1,
     sessions: {}
   };
 }
 
-export async function loadState(statePath: string): Promise<AgentSyncState> {
+export async function loadState(statePath: string): Promise<AppState> {
   if (!(await exists(statePath))) {
     return createEmptyState();
   }
 
   const content = await readFile(statePath, "utf8");
-  return agentSyncStateSchema.parse(JSON.parse(content));
+  return stateSchema.parse(JSON.parse(content));
 }
 
-export async function saveState(statePath: string, state: AgentSyncState): Promise<void> {
-  const parsed = agentSyncStateSchema.parse(state);
+export async function saveState(statePath: string, state: AppState): Promise<void> {
+  const parsed = stateSchema.parse(state);
   await mkdir(path.dirname(statePath), { recursive: true });
   await writeFile(statePath, `${JSON.stringify(parsed, null, 2)}\n`);
 }
 
 export function recordSessionOwnership(
-  state: AgentSyncState,
+  state: AppState,
   input: RecordSessionOwnershipInput
-): AgentSyncState {
+): AppState {
   return {
     ...state,
     sessions: {
@@ -70,7 +70,7 @@ export function recordSessionOwnership(
   };
 }
 
-export function getKnownSessionIds(state: AgentSyncState, projectSlug: string): Set<string> {
+export function getKnownSessionIds(state: AppState, projectSlug: string): Set<string> {
   return new Set(
     Object.entries(state.sessions)
       .filter(([, ownership]) => ownership.projectSlug === projectSlug)

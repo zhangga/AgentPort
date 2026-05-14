@@ -13,7 +13,7 @@ usage() {
 Usage: curl -fsSL <install-url> | sh
        sh install.sh [options]
 
-Download or update AgentSync source, then install it globally.
+Download or update agentsync source, then install it globally.
 
 Options:
   --repo <url>       Git repository URL. Defaults to AGENTSYNC_REPO or the public repo.
@@ -100,7 +100,7 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "+ npm run build"
   echo "+ npm install -g ."
   echo "+ agentsync --help"
-  echo "AgentSync install dry run complete."
+  echo "agentsync install dry run complete."
   exit 0
 fi
 

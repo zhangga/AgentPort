@@ -8,7 +8,7 @@ usage() {
   cat <<'EOF'
 Usage: sh scripts/install-local.sh [options]
 
-Install AgentSync from this source checkout.
+Install agentsync from this source checkout.
 
 Options:
   --dry-run       Print the commands without running them.
@@ -85,7 +85,7 @@ run npm install -g .
 run agentsync --help
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "AgentSync installation dry run complete."
+  echo "agentsync installation dry run complete."
 else
-  echo "AgentSync installation complete."
+  echo "agentsync installation complete."
 fi

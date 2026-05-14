@@ -34,7 +34,7 @@ describe("Git-backed sync", () => {
 
     await execa("git", ["init", "--bare", remote]);
     await execa("git", ["clone", remote, sourceSync]);
-    await execa("git", ["config", "user.name", "AgentSync Test"], { cwd: sourceSync });
+    await execa("git", ["config", "user.name", "agentsync Test"], { cwd: sourceSync });
     await execa("git", ["config", "user.email", "agentsync@example.test"], { cwd: sourceSync });
 
     const sourceSession = path.join(sourceHome, "sessions", "2026", "05", "14", "rollout.jsonl");
