@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { execa } from "execa";
+import { rollbackAppBackup, type AppRollbackItem } from "./core/app-rollback.js";
 import { restoreAppSessions, type AppRestoreItem } from "./core/app-restore.js";
 import {
   addProjectToConfig,
@@ -107,6 +108,25 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
       });
 
       stdout.write(formatAppRestoreResult(result));
+    });
+
+  app
+    .command("rollback")
+    .description("Restore Codex App files from an agentsync app restore backup.")
+    .option("--latest", "Use the latest app-restore backup.")
+    .option("--backup <path>", "Backup directory path or backup directory name.")
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--apply", "Restore files from the backup. Defaults to dry-run preview.")
+    .action(async (options: AppRollbackOptions) => {
+      const config = await loadConfigOrGuide(options.config);
+      const result = await rollbackAppBackup({
+        config,
+        latest: options.latest === true,
+        backup: options.backup,
+        apply: options.apply === true
+      });
+
+      stdout.write(formatAppRollbackResult(result));
     });
 
   program
@@ -334,6 +354,13 @@ interface AppRestoreOptions {
   apply?: boolean;
 }
 
+interface AppRollbackOptions {
+  config: string;
+  latest?: boolean;
+  backup?: string;
+  apply?: boolean;
+}
+
 interface PullOptions {
   config: string;
   state: string;
@@ -493,6 +520,49 @@ function formatAppRestoreItem(item: AppRestoreItem): string {
     return `- insert-thread ${item.id}: ${item.targetCwd}`;
   }
   return `- missing-session-file ${item.id}: ${item.localPath}`;
+}
+
+function formatAppRollbackResult(result: {
+  backupName: string;
+  backupDir: string;
+  applied: boolean;
+  items: AppRollbackItem[];
+}): string {
+  const counts = countAppRollbackActions(result.items);
+  const lines = [
+    result.applied
+      ? `Rolled back Codex App from ${result.backupName}: ${formatAppRollbackCounts(counts)}`
+      : `App rollback plan from ${result.backupName}: ${formatAppRollbackCounts(counts)}`,
+    `Backup: ${result.backupDir}`
+  ];
+
+  for (const item of result.items) {
+    lines.push(formatAppRollbackItem(item));
+  }
+
+  if (!result.applied) {
+    lines.push("Pass --apply to restore this backup.");
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+function countAppRollbackActions(items: AppRollbackItem[]): Record<AppRollbackItem["action"], number> {
+  return {
+    "restore-file": items.filter((item) => item.action === "restore-file").length,
+    "delete-file": items.filter((item) => item.action === "delete-file").length
+  };
+}
+
+function formatAppRollbackCounts(counts: Record<AppRollbackItem["action"], number>): string {
+  return `restore-file=${counts["restore-file"]} delete-file=${counts["delete-file"]}`;
+}
+
+function formatAppRollbackItem(item: AppRollbackItem): string {
+  if (item.action === "delete-file") {
+    return `- delete-file ${item.relPath}`;
+  }
+  return `- restore-file ${item.relPath}`;
 }
 
 async function readManifestForProject(

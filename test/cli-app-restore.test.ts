@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -159,5 +159,40 @@ describeIfSqlite("app restore CLI", () => {
     const row = db.prepare("SELECT cwd FROM threads WHERE id = ?").get(sessionId) as { cwd: string };
     db.close();
     expect(row.cwd).toBe(remoteRoot);
+  });
+});
+
+describe("app rollback CLI", () => {
+  it("prints a dry-run rollback plan without modifying Codex App files", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-app-rollback-"));
+    const codexHome = path.join(root, ".codex");
+    const configPath = path.join(root, "config.json");
+    const backupDir = path.join(codexHome, "agentsync-backups", "app-restore-20260515-100000");
+
+    await mkdir(backupDir, { recursive: true });
+    await writeFile(path.join(backupDir, "state_5.sqlite"), "backup-db");
+    await writeFile(path.join(codexHome, "state_5.sqlite"), "current-db");
+    await writeFile(path.join(codexHome, "state_5.sqlite-wal"), "stale-wal");
+
+    const config = createDefaultConfig({ syncDir: path.join(root, "sync"), codexHome, userHome: root });
+    await saveConfig(configPath, config);
+
+    const out = captureOutput();
+    await runCli(
+      [
+        "app",
+        "rollback",
+        "--latest",
+        "--config",
+        configPath
+      ],
+      { stdout: out.stream }
+    );
+
+    expect(out.output()).toContain("App rollback plan");
+    expect(out.output()).toContain("restore-file=1");
+    expect(out.output()).toContain("delete-file=1");
+    expect(out.output()).toContain("Pass --apply to restore this backup");
+    expect(await readFile(path.join(codexHome, "state_5.sqlite"), "utf8")).toBe("current-db");
   });
 });

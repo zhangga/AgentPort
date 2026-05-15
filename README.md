@@ -99,6 +99,8 @@ agentsync sync --project agentsync
 agentsync resume --project agentsync --session <session-id>
 agentsync app restore --project agentsync
 agentsync app restore --project agentsync --apply
+agentsync app rollback --latest
+agentsync app rollback --latest --apply
 agentsync doctor
 ```
 
@@ -167,6 +169,30 @@ this machine's project path.
 This is an advanced recovery command because it depends on Codex App's internal
 SQLite schema. If the schema is not recognized, agentsync refuses to write.
 This command requires a Node.js runtime with `node:sqlite` support.
+
+## Codex App Rollback
+
+`app restore --apply` creates a local backup before writing. To roll back to one
+of those backups, preview the plan first:
+
+```powershell
+agentsync app rollback --latest
+agentsync app rollback --backup app-restore-20260515-100000
+```
+
+Use `--apply` only after closing Codex App:
+
+```powershell
+agentsync app rollback --latest --apply
+```
+
+Rollback restores only files that agentsync's App restore backup can contain:
+`state_5.sqlite`, SQLite WAL/SHM sidecars, `session_index.jsonl`, and
+`sessions/**/*.jsonl` files that were rewritten by `app restore`. It never
+restores credentials, plugins, logs, caches, attachments, or sync backend
+project data. If the selected backup does not contain `state_5.sqlite-wal` or
+`state_5.sqlite-shm`, rollback deletes the current sidecar files so SQLite does
+not pair the restored database with stale sidecars.
 
 ## Current MVP Limits
 

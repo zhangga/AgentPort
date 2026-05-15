@@ -356,6 +356,28 @@ sessions\...\*.jsonl
 
 `app restore` 依赖 Node.js 的 `node:sqlite` 能力；如果当前 Node.js 版本不支持，命令会提示升级 Node.js。
 
+### 4.5 回退 App 恢复
+
+如果 `app restore --apply` 后发现 Codex App 列表状态不符合预期，可以用它自动生成的备份回退。先预览最近一次备份：
+
+```powershell
+agentsync app rollback --latest
+```
+
+也可以指定某个备份目录名或完整路径：
+
+```powershell
+agentsync app rollback --backup app-restore-20260515-100000
+```
+
+确认输出里的 `restore-file` / `delete-file` 符合预期后，关闭 Codex App，再执行：
+
+```powershell
+agentsync app rollback --latest --apply
+```
+
+回退只会恢复 agentsync 备份中的 App 本机文件：`state_5.sqlite`、SQLite WAL/SHM sidecar、`session_index.jsonl`，以及备份目录下的 `sessions/**/*.jsonl`。它不会恢复 `auth.json`、插件、日志、缓存、附件，也不会修改同步后端里的项目数据。如果备份里没有 `state_5.sqlite-wal` 或 `state_5.sqlite-shm`，但本机当前存在这些文件，回退会删除当前 sidecar，避免 SQLite 把恢复后的主库和旧 sidecar 混用。
+
 ## 5. 常用命令速查
 
 ### macOS
@@ -369,6 +391,8 @@ agentsync sync --project <PROJECT_SLUG> --machine-id "$(hostname)"
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 agentsync app restore --project <PROJECT_SLUG>
 agentsync app restore --project <PROJECT_SLUG> --apply
+agentsync app rollback --latest
+agentsync app rollback --latest --apply
 ```
 
 ### Windows PowerShell
@@ -382,6 +406,8 @@ agentsync sync --project <PROJECT_SLUG> --machine-id $env:COMPUTERNAME
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 agentsync app restore --project <PROJECT_SLUG>
 agentsync app restore --project <PROJECT_SLUG> --apply
+agentsync app rollback --latest
+agentsync app rollback --latest --apply
 ```
 
 Git 后端的 `sync` 会先 `git pull --ff-only`，再导入远端 session，然后导出并提交本机 session。folder 后端不会运行 Git，只读写配置的同步目录。日常多机使用时可以优先用 `sync`；首次按方向测试时建议明确使用 `push` 和 `pull`。
