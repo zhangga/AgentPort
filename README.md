@@ -99,6 +99,7 @@ agentsync sync --project agentsync
 agentsync resume --project agentsync --session <session-id>
 agentsync app restore --project agentsync
 agentsync app restore --project agentsync --apply
+agentsync app backups
 agentsync app rollback --latest
 agentsync app rollback --latest --apply
 agentsync doctor
@@ -173,9 +174,10 @@ This command requires a Node.js runtime with `node:sqlite` support.
 ## Codex App Rollback
 
 `app restore --apply` creates a local backup before writing. To roll back to one
-of those backups, preview the plan first:
+of those backups, list available backup names and then preview the plan:
 
 ```powershell
+agentsync app backups
 agentsync app rollback --latest
 agentsync app rollback --backup app-restore-20260515-100000
 ```

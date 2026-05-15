@@ -358,7 +358,13 @@ sessions\...\*.jsonl
 
 ### 4.5 回退 App 恢复
 
-如果 `app restore --apply` 后发现 Codex App 列表状态不符合预期，可以用它自动生成的备份回退。先预览最近一次备份：
+如果 `app restore --apply` 后发现 Codex App 列表状态不符合预期，可以用它自动生成的备份回退。先列出可回退备份：
+
+```powershell
+agentsync app backups
+```
+
+然后预览最近一次备份：
 
 ```powershell
 agentsync app rollback --latest
@@ -391,6 +397,7 @@ agentsync sync --project <PROJECT_SLUG> --machine-id "$(hostname)"
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 agentsync app restore --project <PROJECT_SLUG>
 agentsync app restore --project <PROJECT_SLUG> --apply
+agentsync app backups
 agentsync app rollback --latest
 agentsync app rollback --latest --apply
 ```
@@ -406,6 +413,7 @@ agentsync sync --project <PROJECT_SLUG> --machine-id $env:COMPUTERNAME
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
 agentsync app restore --project <PROJECT_SLUG>
 agentsync app restore --project <PROJECT_SLUG> --apply
+agentsync app backups
 agentsync app rollback --latest
 agentsync app rollback --latest --apply
 ```

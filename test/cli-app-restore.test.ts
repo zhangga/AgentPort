@@ -163,6 +163,38 @@ describeIfSqlite("app restore CLI", () => {
 });
 
 describe("app rollback CLI", () => {
+  it("prints app restore backups that can be passed to rollback", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-app-backups-"));
+    const codexHome = path.join(root, ".codex");
+    const configPath = path.join(root, "config.json");
+    const olderBackup = path.join(codexHome, "agentsync-backups", "app-restore-20260515-090000");
+    const latestBackup = path.join(codexHome, "agentsync-backups", "app-restore-20260515-100000");
+
+    await mkdir(olderBackup, { recursive: true });
+    await writeFile(path.join(olderBackup, "state_5.sqlite"), "older-db");
+    await mkdir(path.join(latestBackup, "sessions", "2026", "05", "14"), { recursive: true });
+    await writeFile(path.join(latestBackup, "state_5.sqlite"), "latest-db");
+    await writeFile(path.join(latestBackup, "session_index.jsonl"), "latest-index");
+    await writeFile(
+      path.join(latestBackup, "sessions", "2026", "05", "14", "rollout.jsonl"),
+      "latest-session"
+    );
+
+    const config = createDefaultConfig({ syncDir: path.join(root, "sync"), codexHome, userHome: root });
+    await saveConfig(configPath, config);
+
+    const out = captureOutput();
+    await runCli(["app", "backups", "--config", configPath], { stdout: out.stream });
+
+    expect(out.output()).toContain("Codex App backups: 2");
+    expect(out.output()).toContain("app-restore-20260515-100000 files=3 sessions=1");
+    expect(out.output()).toContain("app-restore-20260515-090000 files=1 sessions=0");
+    expect(out.output()).toContain("agentsync app rollback --backup <name>");
+    expect(out.output().indexOf("app-restore-20260515-100000")).toBeLessThan(
+      out.output().indexOf("app-restore-20260515-090000")
+    );
+  });
+
   it("prints a dry-run rollback plan without modifying Codex App files", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "agentsync-cli-app-rollback-"));
     const codexHome = path.join(root, ".codex");

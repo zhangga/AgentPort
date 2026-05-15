@@ -1,7 +1,12 @@
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { access, copyFile, mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { execa } from "execa";
+import {
+  getAppBackupRoot,
+  listAppBackups,
+  listBackedUpSessionFiles
+} from "./app-backups.js";
 import type { AppConfig } from "./config-store.js";
 import { isPathInsideRoot, toPortablePath } from "./path-utils.js";
 
@@ -37,8 +42,6 @@ export interface RollbackAppBackupResult extends AppRollbackPlan {
   applied: boolean;
 }
 
-const BACKUP_DIR_NAME = "agentsync-backups";
-const APP_RESTORE_PREFIX = "app-restore-";
 const SQLITE_SIDECARS = ["state_5.sqlite-wal", "state_5.sqlite-shm"] as const;
 
 export async function planAppRollback(options: PlanAppRollbackOptions): Promise<AppRollbackPlan> {
@@ -136,16 +139,9 @@ async function resolveBackupDir(options: PlanAppRollbackOptions): Promise<string
     throw new Error("Pass --latest or --backup <backup-dir-or-name>");
   }
 
-  const backupRoot = path.join(options.config.codexHome, BACKUP_DIR_NAME);
+  const backupRoot = getAppBackupRoot(options.config.codexHome);
   if (options.latest) {
-    const entries = (await exists(backupRoot))
-      ? await readdir(backupRoot, { withFileTypes: true })
-      : [];
-    const latest = entries
-      .filter((entry) => entry.isDirectory() && entry.name.startsWith(APP_RESTORE_PREFIX))
-      .map((entry) => entry.name)
-      .sort()
-      .at(-1);
+    const latest = (await listAppBackups({ config: options.config }))[0]?.name;
     if (!latest) {
       throw new Error(`No agentsync app restore backups found in ${backupRoot}`);
     }
@@ -193,43 +189,6 @@ function buildDeleteItem(options: { codexHome: string; relPath: string }): AppRo
     targetPath,
     reason: "SQLite sidecar is absent from the backup and must not be reused"
   };
-}
-
-async function listBackedUpSessionFiles(backupDir: string): Promise<string[]> {
-  const sessionsDir = path.join(backupDir, "sessions");
-  if (!(await isDirectory(sessionsDir))) {
-    return [];
-  }
-
-  const relPaths: string[] = [];
-  await collectSessionFiles({
-    root: sessionsDir,
-    current: sessionsDir,
-    output: relPaths
-  });
-  return relPaths.sort();
-}
-
-async function collectSessionFiles(options: {
-  root: string;
-  current: string;
-  output: string[];
-}): Promise<void> {
-  const entries = await readdir(options.current, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = path.join(options.current, entry.name);
-    if (entry.isDirectory()) {
-      await collectSessionFiles({ ...options, current: fullPath });
-      continue;
-    }
-
-    if (!entry.isFile() || path.extname(entry.name) !== ".jsonl") {
-      continue;
-    }
-
-    const sessionRelPath = path.relative(options.root, fullPath);
-    options.output.push(toPortablePath(path.join("sessions", sessionRelPath)));
-  }
 }
 
 function assertInside(candidate: string, root: string, label: string): void {

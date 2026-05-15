@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { execa } from "execa";
+import { listAppBackups, type AppBackupSummary } from "./core/app-backups.js";
 import { rollbackAppBackup, type AppRollbackItem } from "./core/app-rollback.js";
 import { restoreAppSessions, type AppRestoreItem } from "./core/app-restore.js";
 import {
@@ -86,6 +87,16 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
     });
 
   const app = program.command("app").description("Manage Codex App local integration.");
+  app
+    .command("backups")
+    .description("List agentsync Codex App restore backups.")
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .action(async (options: AppBackupsOptions) => {
+      const config = await loadConfigOrGuide(options.config);
+      const backups = await listAppBackups({ config });
+      stdout.write(formatAppBackupsResult(backups));
+    });
+
   app
     .command("restore")
     .description("Restore synced project sessions into the local Codex App thread list.")
@@ -354,6 +365,10 @@ interface AppRestoreOptions {
   apply?: boolean;
 }
 
+interface AppBackupsOptions {
+  config: string;
+}
+
 interface AppRollbackOptions {
   config: string;
   latest?: boolean;
@@ -520,6 +535,22 @@ function formatAppRestoreItem(item: AppRestoreItem): string {
     return `- insert-thread ${item.id}: ${item.targetCwd}`;
   }
   return `- missing-session-file ${item.id}: ${item.localPath}`;
+}
+
+function formatAppBackupsResult(backups: AppBackupSummary[]): string {
+  if (backups.length === 0) {
+    return "Codex App backups: 0\nNo agentsync app restore backups found.\n";
+  }
+
+  const lines = [`Codex App backups: ${backups.length}`];
+  for (const backup of backups) {
+    lines.push(
+      `- ${backup.name} files=${backup.restoreFileCount} sessions=${backup.sessionFileCount} path=${backup.path}`
+    );
+  }
+  lines.push("Use `agentsync app rollback --backup <name>` to restore one.");
+
+  return `${lines.join("\n")}\n`;
 }
 
 function formatAppRollbackResult(result: {
