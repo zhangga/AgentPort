@@ -97,6 +97,8 @@ agentsync pull --project agentsync
 agentsync push --project agentsync
 agentsync sync --project agentsync
 agentsync resume --project agentsync --session <session-id>
+agentsync app restore --project agentsync
+agentsync app restore --project agentsync --apply
 agentsync doctor
 ```
 
@@ -104,6 +106,11 @@ The package exposes the `agentsync` binary.
 
 For a full macOS-to-Windows test workflow, see
 [docs/test-manual.zh-CN.md](docs/test-manual.zh-CN.md).
+
+When Codex App metadata is available, `push` skips sessions marked archived in
+`~/.codex/state_5.sqlite` and records the App thread title in the project
+manifest. `pull` preserves that title in local state and `session_index.jsonl`;
+`app restore` can then update the Codex App list title on the target machine.
 
 ## State
 
@@ -132,9 +139,39 @@ projects/<project-slug>/
 `session_index.jsonl` is treated as a local cache and is rebuilt/merged during
 pull.
 
+## Codex App List Restore
+
+Pulled sessions can be resumed with `agentsync resume`, even when they do not
+show up in the Codex App thread list. Codex App keeps a machine-local thread
+index in `~/.codex/state_5.sqlite`; sessions created on another machine may
+still have that machine's `cwd` in the App index, so the App can filter them out
+for the local project.
+
+Use the explicit App restore command to preview and then repair that local App
+index:
+
+```powershell
+agentsync app restore --project <project-slug>
+agentsync app restore --project <project-slug> --apply
+```
+
+The command defaults to dry-run mode and prints planned `insert-thread`,
+`update-cwd`, `update-session-meta`, and `update-title` operations. With
+`--apply`, close Codex App first. agentsync backs up `state_5.sqlite`,
+`state_5.sqlite-wal`, `state_5.sqlite-shm`, `session_index.jsonl`, and any
+rewritten session JSONL files under `~/.codex/agentsync-backups/` before
+writing. `update-session-meta` only rewrites the first JSONL
+`session_meta.payload.cwd` field so Codex App can group the transcript under
+this machine's project path.
+
+This is an advanced recovery command because it depends on Codex App's internal
+SQLite schema. If the schema is not recognized, agentsync refuses to write.
+This command requires a Node.js runtime with `node:sqlite` support.
+
 ## Current MVP Limits
 
-- Active sessions only. `archived_sessions` is not synced yet.
+- Active sessions only by default. Sessions marked archived in Codex App are
+  omitted from new manifests, and `archived_sessions` is not scanned.
 - JSONL session files are never text-merged. Divergent local/remote session
   edits are reported as conflicts.
 - Attachments referenced by a transcript are not copied.

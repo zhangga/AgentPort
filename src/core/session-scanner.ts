@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import fg from "fast-glob";
+import type { CodexAppThreadMetadata } from "./app-state.js";
 import { isPathInsideRoot, toPortablePath } from "./path-utils.js";
 
 export interface SessionMeta {
@@ -15,6 +16,7 @@ export interface ScannedSession extends SessionMeta {
   relPath: string;
   sourcePath: string;
   updatedAt: string;
+  title?: string;
 }
 
 export interface ScanProjectSessionsOptions {
@@ -22,6 +24,7 @@ export interface ScanProjectSessionsOptions {
   projectSlug: string;
   roots: string[];
   knownSessionIds?: Set<string>;
+  appThreadMetadata?: Map<string, CodexAppThreadMetadata>;
 }
 
 interface JsonLine {
@@ -71,6 +74,11 @@ export async function scanProjectSessions(
     const sourcePath = path.join(options.codexHome, entry);
     const content = await readFile(sourcePath, "utf8");
     const meta = parseSessionMeta(content);
+    const appMetadata = options.appThreadMetadata?.get(meta.id);
+    if (appMetadata?.archived) {
+      continue;
+    }
+
     const belongsToProject =
       options.roots.some((root) => isPathInsideRoot(meta.cwd, root)) ||
       options.knownSessionIds?.has(meta.id) === true;
@@ -83,7 +91,8 @@ export async function scanProjectSessions(
       ...meta,
       relPath: toPortablePath(entry),
       sourcePath,
-      updatedAt: meta.timestamp ?? new Date(0).toISOString()
+      updatedAt: meta.timestamp ?? new Date(0).toISOString(),
+      title: appMetadata?.title
     });
   }
 

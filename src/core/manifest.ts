@@ -11,6 +11,7 @@ export interface ManifestInputSession {
   updatedAt: string;
   cliVersion?: string;
   source?: string;
+  title?: string;
 }
 
 export interface ProjectManifestSession {
@@ -22,6 +23,7 @@ export interface ProjectManifestSession {
   cwd: string;
   cliVersion?: string;
   source?: string;
+  title?: string;
 }
 
 export interface ProjectManifest {
@@ -57,7 +59,8 @@ export async function buildProjectManifest(
       updatedAt: session.updatedAt,
       cwd: session.cwd,
       cliVersion: session.cliVersion,
-      source: session.source
+      source: session.source,
+      title: session.title
     });
   }
 

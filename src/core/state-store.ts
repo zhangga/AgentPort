@@ -8,7 +8,8 @@ export const sessionOwnershipSchema = z.object({
   projectSlug: z.string().min(1),
   relPath: z.string().min(1),
   sha256: z.string().length(64),
-  updatedAt: z.string().optional()
+  updatedAt: z.string().optional(),
+  title: z.string().min(1).optional()
 });
 
 export const stateSchema = z.object({
@@ -24,6 +25,7 @@ export interface RecordSessionOwnershipInput {
   relPath: string;
   sha256: string;
   updatedAt?: string;
+  title?: string;
 }
 
 export function getDefaultStatePath(userHome = os.homedir()): string {
@@ -64,7 +66,8 @@ export function recordSessionOwnership(
         projectSlug: input.projectSlug,
         relPath: input.relPath,
         sha256: input.sha256,
-        updatedAt: input.updatedAt
+        updatedAt: input.updatedAt,
+        title: input.title
       }
     }
   };

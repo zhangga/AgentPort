@@ -1,9 +1,19 @@
 import { constants } from "node:fs";
 import { access, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { readCodexAppThreadMetadata } from "./app-state.js";
 import { getSyncRoot, type AppConfig } from "./config-store.js";
 import { mergeSessionIndexLines } from "./index-merger.js";
-import { planSessionImport } from "./importer.js";
+import {
+  copySessionForImport,
+  planSessionImport,
+  shouldPreserveLocalCwdOnImport
+} from "./importer.js";
+import {
+  getSessionMetaCwd,
+  normalizeSessionMetaCwdForComparison,
+  replaceSessionMetaCwd
+} from "./session-jsonl.js";
 import {
   buildProjectManifest,
   type ProjectManifest,
@@ -53,11 +63,13 @@ export async function pushProjectSessions(
   }
 
   const projectDir = getProjectDir(getSyncRoot(options.config), options.projectSlug);
+  const appThreadMetadata = await readCodexAppThreadMetadata(options.config.codexHome);
   const sessions = await scanProjectSessions({
     codexHome: options.config.codexHome,
     projectSlug: options.projectSlug,
     roots: project.roots,
-    knownSessionIds: getKnownSessionIds(options.state, options.projectSlug)
+    knownSessionIds: getKnownSessionIds(options.state, options.projectSlug),
+    appThreadMetadata
   });
 
   await mkdir(projectDir, { recursive: true });
@@ -66,7 +78,7 @@ export async function pushProjectSessions(
   for (const session of sessions) {
     const targetPath = path.join(projectDir, session.relPath);
     await mkdir(path.dirname(targetPath), { recursive: true });
-    await copyFile(session.sourcePath, targetPath);
+    await exportSessionFile({ sourcePath: session.sourcePath, targetPath });
   }
 
   const manifest = await buildProjectManifest({
@@ -92,7 +104,8 @@ export async function pushProjectSessions(
       sessionId: session.id,
       relPath: session.relPath,
       sha256: session.sha256,
-      updatedAt: session.updatedAt
+      updatedAt: session.updatedAt,
+      title: session.title
     });
   }
 
@@ -130,7 +143,11 @@ export async function pullProjectSessions(
 
     if (plan.action === "copy") {
       await mkdir(path.dirname(localPath), { recursive: true });
-      await copyFile(remotePath, localPath);
+      await copySessionForImport({
+        remotePath,
+        localPath,
+        preserveLocalCwd: shouldPreserveLocalCwdOnImport(plan)
+      });
       imported.push(session.id);
     } else {
       skipped.push(session.id);
@@ -141,7 +158,8 @@ export async function pullProjectSessions(
       sessionId: session.id,
       relPath: session.relPath,
       sha256: session.sha256,
-      updatedAt: session.updatedAt
+      updatedAt: session.updatedAt,
+      title: session.title
     });
   }
 
@@ -177,7 +195,7 @@ async function updateSessionIndex(
   const importedLines = sessions.map((session) =>
     JSON.stringify({
       id: session.id,
-      thread_name: session.id,
+      thread_name: session.title ?? session.id,
       updated_at: session.updatedAt
     })
   );
@@ -188,6 +206,35 @@ async function updateSessionIndex(
     indexPath,
     `${merged.map((entry) => JSON.stringify(entry)).join("\n")}\n`
   );
+}
+
+async function exportSessionFile(options: {
+  sourcePath: string;
+  targetPath: string;
+}): Promise<void> {
+  if (!(await exists(options.targetPath))) {
+    await copyFile(options.sourcePath, options.targetPath);
+    return;
+  }
+
+  const [sourceContent, targetContent] = await Promise.all([
+    readFile(options.sourcePath, "utf8"),
+    readFile(options.targetPath, "utf8")
+  ]);
+  const sourceComparable = normalizeSessionMetaCwdForComparison(sourceContent);
+  const targetComparable = normalizeSessionMetaCwdForComparison(targetContent);
+  const targetCwd = getSessionMetaCwd(targetContent);
+
+  if (sourceComparable === targetComparable) {
+    return;
+  }
+
+  if (targetCwd && sourceComparable.startsWith(targetComparable)) {
+    await writeFile(options.targetPath, replaceSessionMetaCwd(sourceContent, targetCwd));
+    return;
+  }
+
+  await copyFile(options.sourcePath, options.targetPath);
 }
 
 async function exists(filePath: string): Promise<boolean> {

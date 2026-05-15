@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { execa } from "execa";
+import { restoreAppSessions, type AppRestoreItem } from "./core/app-restore.js";
 import {
   addProjectToConfig,
   createDefaultConfig,
@@ -81,6 +82,31 @@ export async function runCli(args = process.argv.slice(2), io: CliIO = {}): Prom
       const updated = addProjectToConfig(config, slug, options.root);
       await saveConfig(options.config, updated);
       stdout.write(`Registered project ${slug}\n`);
+    });
+
+  const app = program.command("app").description("Manage Codex App local integration.");
+  app
+    .command("restore")
+    .description("Restore synced project sessions into the local Codex App thread list.")
+    .requiredOption("--project <slug>", "Project slug.")
+    .option("--session <id>", "Only restore one session id.")
+    .option("--config <path>", "Path to agentsync config file.", getDefaultConfigPath())
+    .option("--state <path>", "Path to agentsync local state file.", getDefaultStatePath())
+    .option("--app-state <path>", "Path to Codex App state_5.sqlite.")
+    .option("--apply", "Write Codex App state. Defaults to dry-run preview.")
+    .action(async (options: AppRestoreOptions) => {
+      const config = await loadConfigOrGuide(options.config);
+      const state = await loadState(options.state);
+      const result = await restoreAppSessions({
+        config,
+        state,
+        projectSlug: options.project,
+        sessionId: options.session,
+        dbPath: options.appState,
+        apply: options.apply === true
+      });
+
+      stdout.write(formatAppRestoreResult(result));
     });
 
   program
@@ -299,6 +325,15 @@ interface PushOptions {
   git?: boolean;
 }
 
+interface AppRestoreOptions {
+  config: string;
+  state: string;
+  project: string;
+  session?: string;
+  appState?: string;
+  apply?: boolean;
+}
+
 interface PullOptions {
   config: string;
   state: string;
@@ -391,6 +426,73 @@ async function gitCommitAndPush(syncRepo: string, message: string): Promise<void
   if (remotes.stdout.trim()) {
     await execa("git", ["push"], { cwd: syncRepo });
   }
+}
+
+function formatAppRestoreResult(result: {
+  projectSlug: string;
+  applied: boolean;
+  backupDir?: string;
+  items: AppRestoreItem[];
+}): string {
+  const counts = countAppRestoreActions(result.items);
+  const lines = [
+    result.applied
+      ? `Restored Codex App sessions for ${result.projectSlug}: ${formatAppRestoreCounts(counts)}`
+      : `App restore plan for ${result.projectSlug}: ${formatAppRestoreCounts(counts)}`
+  ];
+
+  const interestingItems = result.items.filter((item) => item.action !== "noop");
+  for (const item of interestingItems) {
+    lines.push(formatAppRestoreItem(item));
+  }
+
+  if (result.backupDir) {
+    lines.push(`Backup: ${result.backupDir}`);
+  }
+
+  if (!result.applied) {
+    lines.push("Pass --apply to write Codex App state.");
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+function countAppRestoreActions(items: AppRestoreItem[]): Record<AppRestoreItem["action"], number> {
+  return {
+    "insert-thread": items.filter((item) => item.action === "insert-thread").length,
+    "update-cwd": items.filter((item) => item.action === "update-cwd").length,
+    "update-session-meta": items.filter((item) => item.action === "update-session-meta").length,
+    "update-title": items.filter((item) => item.action === "update-title").length,
+    noop: items.filter((item) => item.action === "noop").length,
+    "missing-session-file": items.filter((item) => item.action === "missing-session-file").length
+  };
+}
+
+function formatAppRestoreCounts(counts: Record<AppRestoreItem["action"], number>): string {
+  return [
+    `insert-thread=${counts["insert-thread"]}`,
+    `update-cwd=${counts["update-cwd"]}`,
+    `update-session-meta=${counts["update-session-meta"]}`,
+    `update-title=${counts["update-title"]}`,
+    `noop=${counts.noop}`,
+    `missing-session-file=${counts["missing-session-file"]}`
+  ].join(" ");
+}
+
+function formatAppRestoreItem(item: AppRestoreItem): string {
+  if (item.action === "update-session-meta") {
+    return `- update-session-meta ${item.id}: ${item.transcriptCwd ?? "(missing)"} -> ${item.targetCwd}`;
+  }
+  if (item.action === "update-title") {
+    return `- update-title ${item.id}: ${item.currentTitle ?? "(missing)"} -> ${item.title ?? "(missing)"}`;
+  }
+  if (item.action === "update-cwd") {
+    return `- update-cwd ${item.id}: ${item.currentCwd ?? "(missing)"} -> ${item.targetCwd}`;
+  }
+  if (item.action === "insert-thread") {
+    return `- insert-thread ${item.id}: ${item.targetCwd}`;
+  }
+  return `- missing-session-file ${item.id}: ${item.localPath}`;
 }
 
 async function readManifestForProject(

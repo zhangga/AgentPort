@@ -240,11 +240,11 @@ projects/<PROJECT_SLUG>/
 可以查看 manifest 中的 session：
 
 ```bash
-jq -r '.sessions[] | [.id, .updatedAt, .cwd] | @tsv' \
+jq -r '.sessions[] | [.id, .updatedAt, .cwd, (.title // "")] | @tsv' \
   "$HOME/agentsync-sync/projects/<PROJECT_SLUG>/manifest.json"
 ```
 
-如果没有安装 `jq`，可以直接打开 `manifest.json` 查看 `sessions[].id`。
+如果没有安装 `jq`，可以直接打开 `manifest.json` 查看 `sessions[].id` 和 `sessions[].title`。默认情况下，Codex App 中已经归档的会话不会写入新的 manifest。
 
 ## 4. 在 Windows 下载并恢复该项目的 session
 
@@ -289,7 +289,7 @@ agentsync status --project <PROJECT_SLUG>
 ```powershell
 $manifestPath = "$env:USERPROFILE\agentsync-sync\projects\<PROJECT_SLUG>\manifest.json"
 $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-$manifest.sessions | Select-Object id, updatedAt, cwd
+$manifest.sessions | Select-Object id, updatedAt, cwd, title
 ```
 
 复制需要恢复的 `id`。
@@ -320,6 +320,42 @@ codex resume --cd <WIN_PROJECT_ROOT> <SESSION_ID>
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>" --dry-run
 ```
 
+### 4.4 恢复到 Codex App 列表
+
+`pull` 后，session JSONL 已经在本机，`agentsync resume` 也可以恢复，但 Codex App 左侧列表可能仍看不到这些从另一台机器同步来的 session。原因是 Codex App 还有一个本机线程索引：
+
+```text
+%USERPROFILE%\.codex\state_5.sqlite
+```
+
+从 macOS 同步到 Windows 的 session，索引或 JSONL 第一行 `session_meta.payload.cwd` 里可能仍是 `/Users/...` 路径，Codex App 会按本机项目路径过滤，所以不会显示在当前项目列表里。
+
+先预览恢复计划：
+
+```powershell
+agentsync app restore --project <PROJECT_SLUG>
+```
+
+确认输出里的 `insert-thread` / `update-cwd` / `update-session-meta` / `update-title` 符合预期后，关闭 Codex App，再执行：
+
+```powershell
+agentsync app restore --project <PROJECT_SLUG> --apply
+```
+
+`--apply` 会先备份以下本机文件到 `%USERPROFILE%\.codex\agentsync-backups\`：
+
+```text
+state_5.sqlite
+state_5.sqlite-wal
+state_5.sqlite-shm
+session_index.jsonl
+sessions\...\*.jsonl
+```
+
+这个命令会修复 Codex App 的本机列表索引，包括项目归类路径和左侧列表显示名称。如果需要让 App 正确按项目归类，也会只改 session JSONL 第一行的 `session_meta.payload.cwd` 为本机项目路径，其他 transcript 内容不改。同步导入时 agentsync 会把这个 cwd 当成本机可变字段处理，避免仅因为不同机器路径不同而报冲突。如果 Codex App 内部 SQLite schema 与 agentsync 认识的不一致，命令会拒绝写入。
+
+`app restore` 依赖 Node.js 的 `node:sqlite` 能力；如果当前 Node.js 版本不支持，命令会提示升级 Node.js。
+
 ## 5. 常用命令速查
 
 ### macOS
@@ -331,6 +367,8 @@ agentsync push --project <PROJECT_SLUG> --machine-id "$(hostname)"
 agentsync pull --project <PROJECT_SLUG>
 agentsync sync --project <PROJECT_SLUG> --machine-id "$(hostname)"
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
+agentsync app restore --project <PROJECT_SLUG>
+agentsync app restore --project <PROJECT_SLUG> --apply
 ```
 
 ### Windows PowerShell
@@ -342,6 +380,8 @@ agentsync push --project <PROJECT_SLUG> --machine-id $env:COMPUTERNAME
 agentsync pull --project <PROJECT_SLUG>
 agentsync sync --project <PROJECT_SLUG> --machine-id $env:COMPUTERNAME
 agentsync resume --project <PROJECT_SLUG> --session "<SESSION_ID>"
+agentsync app restore --project <PROJECT_SLUG>
+agentsync app restore --project <PROJECT_SLUG> --apply
 ```
 
 Git 后端的 `sync` 会先 `git pull --ff-only`，再导入远端 session，然后导出并提交本机 session。folder 后端不会运行 Git，只读写配置的同步目录。日常多机使用时可以优先用 `sync`；首次按方向测试时建议明确使用 `push` 和 `pull`。
